@@ -46,28 +46,54 @@
               "backoff": "exponential",
               "delay": "1m"
             },
-            "force_merge": {
-              "max_num_segments": 1
-            },
-            "replica_count": {
-              "number_of_replicas": 1
-            },
             "shrink": {
-              "num_new_shards": 2
+              "num_new_shards": 2,
+              "aliases": [
+                {
+                  "xrd-cache": {
+                    "is_write_index": null
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "retry": {
+              "count": 3,
+              "backoff": "exponential",
+              "delay": "1m"
+            },
+            "alias": {
+              "actions": [
+                {
+                  "remove": {
+                    "aliases": [
+                      "xrd-cache"
+                    ]
+                  }
+                },
+                {
+                  "remove": {
+                    "aliases": [
+                      "xrd-cache-write"
+                    ]
+                  }
+                }
+              ]
             }
           }
         ],
         "transitions": [
           {
-            "state_name": "cold",
+            "state_name": "delete_original",
             "conditions": {
-              "min_rollover_age": "90d"
+              "min_rollover_age": "8d"
             }
           }
         ]
       },
       {
-        "name": "cold",
+        "name": "delete_original",
         "actions": [
           {
             "retry": {
@@ -75,7 +101,7 @@
               "backoff": "exponential",
               "delay": "1m"
             },
-            "read_only": {}
+            "delete": {}
           }
         ],
         "transitions": []
