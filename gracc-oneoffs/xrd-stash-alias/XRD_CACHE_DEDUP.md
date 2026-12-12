@@ -1,6 +1,6 @@
 # Removing the duplicate xrd-cache indices left by ISM shrink
 
-Written 2026-12-11. The ISM policy change below was applied that day. The cleanup steps have not been run yet, apart from the read-only report.
+Written 2026-12-11. The cleanup and the ISM policy change below were both done that day; see **Outcome** at the end.
 
 ## What is wrong
 
@@ -124,3 +124,18 @@ The other option considered was to stop shrinking by creating 1-shard indices.
 ## Optional: a 1-year lifetime
 
 Adding a delete state to `xrd-cache` would not reach the `_shrunken` copies, because they are stuck in a failed `hot` state. A 1-year lifetime needs its own small policy. For example, `xrd-cache-shrunken` with a single state that moves to `delete` at `min_index_age: 365d`. The existing copies would be moved to it with `POST _plugins/_ism/remove/xrd-cache-*_shrunken`, then `POST _plugins/_ism/add/xrd-cache-*_shrunken`. On 2026-12-11 that would delete 28 indices (1.02 TB). `min_index_age` counts from when the copy was made, which is a few weeks after its newest record.
+
+## Outcome (2026-12-11)
+
+The swap and delete ran on 2026-12-11 between 17:27 and 18:04 CST (23:27–00:04 UTC). The deletes ran alongside the swap: a pass every 30 s deleted any original that was already out of every alias.
+
+- **All 40 originals deleted** (`000077`–`000116`). Their `_shrunken` copies are all green, in `xrd-cache`, and have the original's record count.
+- **xrd-cache shrank from 6.85 TB to 5.01 TB on disk**, and the cluster has 240 fewer shard copies (about 27 per node; about 695 per node afterwards). Cluster disk use went from 56.43 TB to 54.83 TB while ingest kept writing.
+- **Only the live `xrd-cache-000117` remains unshrunk.** It is the write index of `xrd-cache-write` and now runs the policy version with `delete_original`.
+
+The script stopped safely twice; neither stop changed or deleted anything wrongly:
+
+1. **Floating-point rounding.** `sum(size)` on `000093` differed in the 17th digit between the original (3 shards) and the copy (1 shard), because doubles past 2**53 depend on the order they're added in. The pair was skipped untouched. The script now allows a 1e-12 relative difference on sums; counts and time range still have to match exactly.
+2. **Cluster-manager timeout.** One `_aliases` call returned 503 (`failed to process cluster event (index-aliases) within 30s`) and never applied. The script now reports such calls as retry-later instead of exiting. The second swap run used a 10 s pause between pairs.
+
+One delete returned `acknowledged: false` but went through; it is gone.
